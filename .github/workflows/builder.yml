@@ -3,8 +3,23 @@ name: Build FrankenPHP Runtime
 on: workflow_dispatch
 
 jobs:
+  release:
+    name: Resolve latest stable FrankenPHP release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Get latest release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/php/frankenphp/releases/latest --jq '"version=" + .tag_name' >> "$GITHUB_OUTPUT"
+
   build:
     name: Build & Push (${{ matrix.arch }})
+    needs: release
     runs-on: ${{ matrix.runner }}
     permissions:
       packages: write
@@ -35,6 +50,8 @@ jobs:
           file: Dockerfile
           platforms: linux/${{ matrix.arch }}
           push: true
+          build-args: |
+            FRANKENPHP_VERSION=${{ needs.release.outputs.version }}
           secrets: |
             github-token=${{ secrets.GITHUB_TOKEN }}
           cache-from: type=gha,scope=frankenphp-${{ matrix.arch }}
