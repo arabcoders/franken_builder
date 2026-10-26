@@ -14,7 +14,16 @@ RUN --mount=type=secret,id=github-token \
         *) extensions="${default_extensions},xhprof" ;; \
     esac && \
     if [ -s /run/secrets/github-token ]; then GITHUB_TOKEN="$(cat /run/secrets/github-token)" && export GITHUB_TOKEN; fi && \
-    PHP_EXTENSIONS="${extensions}" ./build-static.sh && \
+    PHP_EXTENSIONS="${extensions}" ./build-static.sh || { \
+        status=$?; \
+        for log in dist/log/spc.shell.log dist/log/lib.*.cmake-configure.log; do \
+            if [ -f "$log" ]; then \
+                printf '\n--- %s ---\n' "$log"; \
+                cat "$log" || true; \
+            fi; \
+        done; \
+        exit "$status"; \
+    } && \
     printf '%s\n' "<?php exit([__FILE__, 'probe'] === \$_SERVER['argv'] ? 0 : 1);" > /tmp/frankenphp-argv.php && \
     "dist/frankenphp-linux-$(uname -m)" php-cli /tmp/frankenphp-argv.php probe && \
     rm /tmp/frankenphp-argv.php
