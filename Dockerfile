@@ -7,8 +7,21 @@ ENV FRANKENPHP_VERSION=${FRANKENPHP_VERSION}
 
 ADD --keep-git-dir=true https://github.com/php/frankenphp.git#${FRANKENPHP_VERSION} /go/src/app/
 
+# Work around static-php-cli v3's missing libjpeg -> zlib dependency on Linux.
+# Preserve the upstream package definition and add the dependency before resolution.
+RUN printf '%s\n' \
+        '{"name":"franken-builder","autoload":"spc-libjpeg-zlib.php"}' > spc.registry.json && \
+    printf '%s\n' \
+        '<?php' \
+        '$config = \StaticPHP\Config\PackageConfig::get("libjpeg");' \
+        '$config["depends@linux"] = array_values(array_unique([...($config["depends@linux"] ?? $config["depends@unix"] ?? $config["depends"] ?? []), "zlib"]));' \
+        '\StaticPHP\Config\PackageConfig::loadFromArray(["libjpeg" => $config], "core");' > spc-libjpeg-zlib.php
+
+ENV SPC_REGISTRIES=/go/src/app/spc.registry.json
+
 RUN --mount=type=secret,id=github-token \
-    default_extensions="$(sed -n 's/^defaultExtensions="\([^"]*\)".*/\1/p' build-static.sh)" && \
+    default_extensions="$(sed -n 's/^extensions: *"\([^"]*\)".*/\1/p' craft.yml)" && \
+    if [ -z "${default_extensions}" ]; then printf '%s\n' 'Could not read default extensions from craft.yml' >&2; exit 1; fi && \
     case ",${default_extensions}," in \
         *,xhprof,*) extensions="${default_extensions}" ;; \
         *) extensions="${default_extensions},xhprof" ;; \
