@@ -7,16 +7,7 @@ ENV FRANKENPHP_VERSION=${FRANKENPHP_VERSION}
 
 ADD --keep-git-dir=true https://github.com/php/frankenphp.git#${FRANKENPHP_VERSION} /go/src/app/
 
-# Work around static-php-cli v3's missing libjpeg -> zlib dependency on Linux.
-# Preserve the upstream package definition and add the dependency before resolution.
-RUN printf '%s\n' \
-        '{"name":"franken-builder","autoload":"spc-libjpeg-zlib.php"}' > spc.registry.json && \
-    printf '%s\n' \
-        '<?php' \
-        '$config = \StaticPHP\Config\PackageConfig::get("libjpeg");' \
-        '$config["depends@linux"] = array_values(array_unique([...($config["depends@linux"] ?? $config["depends@unix"] ?? $config["depends"] ?? []), "zlib"]));' \
-        '\StaticPHP\Config\PackageConfig::loadFromArray(["libjpeg" => $config], "core");' > spc-libjpeg-zlib.php
-
+COPY spc.registry.json spc-patches.php /go/src/app/
 ENV SPC_REGISTRIES=/go/src/app/spc.registry.json
 
 RUN --mount=type=secret,id=github-token \
@@ -37,9 +28,13 @@ RUN --mount=type=secret,id=github-token \
         done; \
         exit "$status"; \
     } && \
-    printf '%s\n' "<?php exit([__FILE__, 'probe'] === \$_SERVER['argv'] ? 0 : 1);" > /tmp/frankenphp-argv.php && \
-    "dist/frankenphp-linux-$(uname -m)" php-cli /tmp/frankenphp-argv.php probe && \
-    rm /tmp/frankenphp-argv.php
+    printf '%s\n' \
+        '<?php' \
+        'xhprof_enable();' \
+        'if (!is_array(xhprof_disable())) exit(1);' \
+        "exit([__FILE__, 'probe'] === \$_SERVER['argv'] ? 0 : 1);" > /tmp/frankenphp-probe.php && \
+    "dist/frankenphp-linux-$(uname -m)" php-cli /tmp/frankenphp-probe.php probe && \
+    rm /tmp/frankenphp-probe.php
 
 FROM scratch
 

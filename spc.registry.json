@@ -1,0 +1,8 @@
+{
+    "name": "franken-builder",
+    "package": {
+        "classes": {
+            "FrankenBuilderPatches": "spc-patches.php"
+        }
+    }
+}
